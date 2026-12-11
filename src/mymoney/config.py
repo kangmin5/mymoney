@@ -16,7 +16,7 @@ class Settings:
     def from_env(cls):
         return cls(
             Path(os.environ.get("AIAGENT_DB", "data/banksalad.sqlite3")),
-            Path(os.environ.get("AIAGENT_SECRETS", str(Path.home() / ".config/aiagent26"))),
+            Path(os.environ.get("AIAGENT_SECRETS", str(Path.home() / ".config/mymoney"))),
             Path(os.environ["AIAGENT_GOOGLE_TOKEN"]) if os.environ.get("AIAGENT_GOOGLE_TOKEN") else None,
             os.environ.get("AIAGENT_ACCOUNT", ""),
             int(os.environ.get("AIAGENT_PORT", "8765")),

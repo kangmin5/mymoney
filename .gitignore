@@ -4,10 +4,13 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .superpowers/
-data/
+# Private data, including original Excel exports in data/imports/banksalad/
+/data/
 runtime/
 backups/
-*.xlsx
+# Excel files copied elsewhere in the project, including temporary lock files
+*.[xX][lL][sS]
+*.[xX][lL][sS][xXmMbB]
 *.zip
 *.sqlite*
 *.db

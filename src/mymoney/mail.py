@@ -175,7 +175,7 @@ def collect_latest(db, reader, password, after=None):
     filename, content = unpack_export(data, password)
     if list(PERIOD.fullmatch(filename).groups()) != info["period"]:
         raise ValueError("메일 첨부와 엑셀의 기간이 다릅니다.")
-    with tempfile.TemporaryDirectory(prefix="aiagent26-import-") as directory:
+    with tempfile.TemporaryDirectory(prefix="mymoney-import-") as directory:
         p = Path(directory) / filename
         p.write_bytes(content)
         p.chmod(0o600)
