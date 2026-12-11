@@ -1,6 +1,6 @@
 import pytest
-
 from conftest import HEADERS, row
+
 from aiagent26.importer import import_workbook
 
 
@@ -11,7 +11,9 @@ def test_overlap_replaces_days_preserves_history_and_legitimate_twins(db, book):
     import_workbook(db, new, exported_at="2026-03-01T00:00:00+00:00")
     assert db.execute("SELECT COUNT(*),SUM(amount) FROM transactions").fetchone()[:] == (3, -50)
     assert db.execute("SELECT COUNT(*) FROM transaction_records").fetchone()[0] == 5
-    assert db.execute("SELECT COUNT(*) FROM transactions WHERE transaction_date='2026-01-16'").fetchone()[0] == 0
+    assert (
+        db.execute("SELECT COUNT(*) FROM transactions WHERE transaction_date='2026-01-16'").fetchone()[0] == 0
+    )
 
 
 def test_export_timestamp_beats_period_end_and_import_order(db, book):
@@ -50,11 +52,16 @@ def test_ambiguous_timestamp_cannot_silently_replace_changed_data(db, book):
 def test_invalid_input_is_atomic(db, book, mutation):
     r = row("2026-01-01")
     h = HEADERS[:]
-    if mutation == "outside": r[0] = r[0].replace(year=2025)
-    if mutation == "formula": r[6] = "=10+1"
-    if mutation == "currency": r[7] = "USD"
-    if mutation == "missing_header": h[0] = "unknown"
-    if mutation == "duplicate_header": h[1] = "날짜"
+    if mutation == "outside":
+        r[0] = r[0].replace(year=2025)
+    if mutation == "formula":
+        r[6] = "=10+1"
+    if mutation == "currency":
+        r[7] = "USD"
+    if mutation == "missing_header":
+        h[0] = "unknown"
+    if mutation == "duplicate_header":
+        h[1] = "날짜"
     p = book("2026-01-01~2026-01-31.xlsx", [r], headers=h)
     with pytest.raises(ValueError):
         import_workbook(db, p)
@@ -62,7 +69,9 @@ def test_invalid_input_is_atomic(db, book, mutation):
 
 
 def test_header_reordering_is_supported(db, book):
-    p = book("2026-01-01~2026-01-31.xlsx", [list(reversed(row("2026-01-01")))], headers=list(reversed(HEADERS)))
+    p = book(
+        "2026-01-01~2026-01-31.xlsx", [list(reversed(row("2026-01-01")))], headers=list(reversed(HEADERS))
+    )
     import_workbook(db, p)
     assert db.execute("SELECT SUM(amount) FROM transactions").fetchone()[0] == -10
 

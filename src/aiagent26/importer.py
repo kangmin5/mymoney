@@ -1,13 +1,14 @@
 """Strict workbook ingestion with immutable imports and interval replacement."""
-from collections import Counter
-from datetime import date, datetime, time, timezone
-from decimal import Decimal, InvalidOperation
-from io import BytesIO
-from pathlib import Path
+
 import hashlib
 import json
 import re
 import zipfile
+from collections import Counter
+from datetime import UTC, date, datetime, time
+from decimal import Decimal, InvalidOperation
+from io import BytesIO
+from pathlib import Path
 
 from openpyxl import load_workbook
 
@@ -41,10 +42,10 @@ def won(value):
 
 
 def timestamp(value):
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(value)
     if dt.tzinfo is None:
         raise ValueError("내보내기 시각에는 시간대가 필요합니다.")
-    return dt.astimezone(timezone.utc).isoformat(timespec="seconds")
+    return dt.astimezone(UTC).isoformat(timespec="seconds")
 
 
 def read_workbook(path, period=None):
@@ -127,8 +128,14 @@ def parse_snapshots(workbook):
             for c in row:
                 if c.value is not None:
                     formula = c.value if c.data_type == "f" else None
-                    result["cells"].append((s.title, c.coordinate,
-                                            json.dumps(None if formula else c.value, ensure_ascii=False, default=str), formula))
+                    result["cells"].append(
+                        (
+                            s.title,
+                            c.coordinate,
+                            json.dumps(None if formula else c.value, ensure_ascii=False, default=str),
+                            formula,
+                        )
+                    )
         if mode == "asset_header" and b == "항목" and s.cell(n, 5).value == "금액":
             mode = "assets"
             continue
@@ -146,13 +153,32 @@ def parse_snapshots(workbook):
             if product is not None:
                 result["assets"].append((n, category or "미분류", str(product), won(amount)))
         elif mode == "investments" and s.cell(n, 4).value:
-            result["investments"].append((n, b, s.cell(n, 3).value, s.cell(n, 4).value,
-                                           won(s.cell(n, 6).value), won(s.cell(n, 7).value), s.cell(n, 8).value))
+            result["investments"].append(
+                (
+                    n,
+                    b,
+                    s.cell(n, 3).value,
+                    s.cell(n, 4).value,
+                    won(s.cell(n, 6).value),
+                    won(s.cell(n, 7).value),
+                    s.cell(n, 8).value,
+                )
+            )
         elif mode == "loans" and s.cell(n, 4).value:
             opened, maturity = s.cell(n, 9).value, s.cell(n, 10).value
-            result["loans"].append((n, b, s.cell(n, 3).value, s.cell(n, 4).value,
-                                     won(s.cell(n, 6).value), won(s.cell(n, 7).value), s.cell(n, 8).value,
-                                     day(opened) if opened else None, day(maturity) if maturity else None))
+            result["loans"].append(
+                (
+                    n,
+                    b,
+                    s.cell(n, 3).value,
+                    s.cell(n, 4).value,
+                    won(s.cell(n, 6).value),
+                    won(s.cell(n, 7).value),
+                    s.cell(n, 8).value,
+                    day(opened) if opened else None,
+                    day(maturity) if maturity else None,
+                )
+            )
     return result
 
 
@@ -167,7 +193,9 @@ def import_workbook(db, path, exported_at=None, period=None, accept_review=False
         if duplicate:
             db.rollback()
             return {"status": "duplicate", "import_id": duplicate[0]}
-        old = db.execute("SELECT * FROM transactions WHERE transaction_date BETWEEN ? AND ?", (start, end)).fetchall()
+        old = db.execute(
+            "SELECT * FROM transactions WHERE transaction_date BETWEEN ? AND ?", (start, end)
+        ).fetchall()
         reasons = []
         if not rows:
             reasons.append("빈 내보내기 파일입니다.")
@@ -178,26 +206,57 @@ def import_workbook(db, path, exported_at=None, period=None, accept_review=False
                 reasons.append("겹치는 기간의 거래가 30% 이상 감소했습니다.")
             old_values = Counter(tuple(r)[2:] for r in old)
             new_values = Counter(r[1:] for r in overlap)
-            same_time = db.execute("SELECT 1 FROM imports WHERE status='accepted' AND exported_at=?", (exported,)).fetchone()
+            same_time = db.execute(
+                "SELECT 1 FROM imports WHERE status='accepted' AND exported_at=?", (exported,)
+            ).fetchone()
             if (not explicit or same_time) and old_values != new_values:
                 reasons.append("최신성 확인이 필요한 변경입니다. 실제 내보내기 시각을 확인해 주세요.")
         if reasons and not accept_review:
-            event(db, "import_review", json.dumps({"reasons": reasons, "rows": len(rows)}, ensure_ascii=False))
+            event(
+                db, "import_review", json.dumps({"reasons": reasons, "rows": len(rows)}, ensure_ascii=False)
+            )
             db.commit()
             return {"status": "review_required", "reasons": reasons, "rows": len(rows)}
-        cur = db.execute("""INSERT INTO imports(source_filename,sha256,period_start,period_end,export_date,
+        cur = db.execute(
+            """INSERT INTO imports(source_filename,sha256,period_start,period_end,export_date,
             date_basis,imported_at,record_count,exported_at,time_precision,status) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-                         (Path(path).name, digest, start, end, exported[:10],
-                          "explicit period" if period else "filename period", now(), len(rows), exported,
-                          "explicit" if explicit else "inferred", "accepted"))
+            (
+                Path(path).name,
+                digest,
+                start,
+                end,
+                exported[:10],
+                "explicit period" if period else "filename period",
+                now(),
+                len(rows),
+                exported,
+                "explicit" if explicit else "inferred",
+                "accepted",
+            ),
+        )
         iid = cur.lastrowid
-        db.executemany("INSERT INTO transaction_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [(iid, *r) for r in rows])
-        for key, table, count in [("assets", "asset_positions", 5), ("loans", "loan_positions", 10),
-                                  ("investments", "investment_positions", 8), ("cells", "snapshot_cells", 5)]:
-            db.executemany(f"INSERT INTO {table} VALUES ({','.join('?' * count)})", [(iid, *r) for r in snapshots[key]])
+        db.executemany(
+            "INSERT INTO transaction_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [(iid, *r) for r in rows]
+        )
+        for key, table, count in [
+            ("assets", "asset_positions", 5),
+            ("loans", "loan_positions", 10),
+            ("investments", "investment_positions", 8),
+            ("cells", "snapshot_cells", 5),
+        ]:
+            db.executemany(
+                f"INSERT INTO {table} VALUES ({','.join('?' * count)})", [(iid, *r) for r in snapshots[key]]
+            )
         active = db.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
-        result = {"status": "accepted", "import_id": iid, "rows": len(rows), "active_rows": active,
-                  "period": [start, end], "exported_at": exported, "time_precision": "explicit" if explicit else "inferred"}
+        result = {
+            "status": "accepted",
+            "import_id": iid,
+            "rows": len(rows),
+            "active_rows": active,
+            "period": [start, end],
+            "exported_at": exported,
+            "time_precision": "explicit" if explicit else "inferred",
+        }
         event(db, "import", json.dumps(result))
         db.commit()
         return result

@@ -1,9 +1,9 @@
 """Versioned SQLite storage. Raw rows are immutable; views select valid imports."""
-from datetime import datetime, timezone
-from pathlib import Path
+
 import os
 import sqlite3
-
+from datetime import UTC, datetime
+from pathlib import Path
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS imports (
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS device_jobs (
 
 
 def now():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def connect(path):
@@ -65,7 +65,7 @@ def initialize(path):
         if version == 2:
             return
         if existed and version == 1:
-            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
             backup = path.with_name(path.name + ".backup-" + stamp)
             fd = os.open(backup, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             os.close(fd)
@@ -77,19 +77,25 @@ def initialize(path):
                 db.execute(sql)
         columns = {r[1] for r in db.execute("PRAGMA table_info(imports)")}
         for name, definition in {
-            "exported_at": "TEXT", "time_precision": "TEXT NOT NULL DEFAULT 'inferred'",
+            "exported_at": "TEXT",
+            "time_precision": "TEXT NOT NULL DEFAULT 'inferred'",
             "status": "TEXT NOT NULL DEFAULT 'accepted'",
         }.items():
             if name not in columns:
                 db.execute(f"ALTER TABLE imports ADD COLUMN {name} {definition}")
-        db.execute("UPDATE imports SET exported_at=export_date || 'T00:00:00+00:00' WHERE exported_at IS NULL")
+        db.execute(
+            "UPDATE imports SET exported_at=export_date || 'T00:00:00+00:00' WHERE exported_at IS NULL"
+        )
         db.execute("DROP VIEW IF EXISTS transactions")
         db.execute("""CREATE VIEW transactions AS SELECT t.* FROM transaction_records t
             WHERE t.import_id=(SELECT i.id FROM imports i WHERE i.status='accepted'
             AND t.transaction_date BETWEEN i.period_start AND i.period_end
             ORDER BY i.exported_at DESC,i.id DESC LIMIT 1)""")
-        for name, table in [("assets", "asset_positions"), ("loans", "loan_positions"),
-                            ("investments", "investment_positions")]:
+        for name, table in [
+            ("assets", "asset_positions"),
+            ("loans", "loan_positions"),
+            ("investments", "investment_positions"),
+        ]:
             db.execute(f"DROP VIEW IF EXISTS current_{name}")
             db.execute(f"""CREATE VIEW current_{name} AS SELECT * FROM {table}
                 WHERE import_id=(SELECT id FROM imports WHERE status='accepted'
