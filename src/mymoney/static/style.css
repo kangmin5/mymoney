@@ -35,3 +35,73 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.classification-form, .classification-actions, .rules-list li {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.classification-form label, #classification-form label, #note-form label {
+  display: grid;
+  gap: 5px;
+}
+.classification-form input, .classification-form select, #classification-form input, #classification-form select,
+#classification-form textarea, #note-form textarea {
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+}
+.classification-form input[name="contains"], #classification-form input { width: min(100%, 220px); }
+.rules-list { padding: 0; }
+.rules-list li { align-items: center; margin-bottom: 8px; }
+.rules-list li span { flex: 1 1 260px; }
+#classification-dialog, #note-dialog {
+  width: min(520px, calc(100% - 28px));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  padding: 24px;
+}
+#classification-dialog::backdrop, #note-dialog::backdrop { background: #172d3280; }
+#classification-error, #note-error { color: #962c30; }
+.classification-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.classification-fields input, .classification-fields select { width: 100% !important; min-width: 0; }
+#classification-form > label { margin-bottom: 16px; }
+#classification-rule-fields { margin: 16px 0; border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+#classification-form .classification-actions { margin-top: 18px; }
+@media(max-width:480px) { .classification-fields { grid-template-columns: 1fr; } }
+.ledger-table td:nth-child(7), .ledger-table th:nth-child(7) { text-align: left; }
+.ledger-table td:nth-child(9), .ledger-table th:nth-child(9) { text-align: right; }
+.ledger-table td:nth-child(8), .ledger-table td:nth-child(12) {
+  white-space: pre-wrap; min-width: 160px; max-width: 280px; overflow-wrap: anywhere;
+}
+.ledger-note { min-width: 180px; max-width: 280px; }
+.ledger-note p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 8px; }
+.classification-form input[name="additional_description"] { width: 280px; max-width: 100%; }
+.metrics { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+@media(max-width:680px) { .metrics { grid-template-columns: 1fr 1fr; } }
+[hidden] { display: none !important; }
+.dashboard-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.trend-chart { overflow-x: auto; min-height: 230px; }
+.trend-chart svg { display: block; width: 100%; min-width: 560px; }
+.chart-grid { stroke: var(--line); stroke-width: 1; }
+.chart-zero { stroke: var(--muted); stroke-width: 1; }
+.chart-tick { fill: var(--muted); font-size: 11px; }
+.dashboard-ledger td:nth-child(2), .dashboard-ledger th:nth-child(2) {
+  text-align: left; white-space: normal; min-width: 160px; overflow-wrap: anywhere;
+}
+.section-top > a { color: var(--green); font-size: 12px; text-decoration: none; }
+#page-title:focus { outline: none; }
+@media(max-width:1100px) { .dashboard-charts { grid-template-columns: 1fr; } }
+@media(max-width:680px) {
+  aside { display: block; }
+  aside nav { display: flex; overflow-x: auto; gap: 5px; margin-top: 12px; }
+  aside nav a { white-space: nowrap; padding: 10px 12px; font-size: 12px; }
+}
+#classification-form textarea, #note-form textarea { width: 100%; resize: vertical; }
+#classification-form > label:has(textarea) { margin-top: 16px; }

@@ -1,10 +1,11 @@
 import argparse
 import json
+from datetime import date
 from pathlib import Path
 
 from .analysis import summarize
 from .config import Settings
-from .db import connect, initialize
+from .db import SCHEMA_VERSION, connect, initialize
 from .importer import import_workbook
 
 
@@ -23,7 +24,12 @@ def main():
     summary.add_argument("--start")
     summary.add_argument("--end")
     commands.add_parser("doctor")
-    commands.add_parser("serve")
+    serve = commands.add_parser("serve")
+    serve.add_argument("--demo", action="store_true", help="개인 데이터와 분리된 가상 DB로 실행")
+    demo = commands.add_parser("demo-data", help="새 DB에 합성 가계부 생성 (기존 파일 덮어쓰기 불가)")
+    demo.add_argument("--start", type=date.fromisoformat, default=date(2025, 12, 12))
+    demo.add_argument("--end", type=date.fromisoformat, default=date(2026, 12, 11))
+    demo.add_argument("--seed", type=int, default=1500)
     collect = commands.add_parser("collect")
     collect.add_argument("--after")
     commands.add_parser("request-export")
@@ -40,6 +46,20 @@ def main():
     if args.db:
         settings.db_path = args.db
     try:
+        if args.command == "demo-data":
+            from .demo import DEMO_PATH, create_demo
+
+            result = create_demo(args.db or DEMO_PATH, args.start, args.end, args.seed)
+            print(json.dumps(result, ensure_ascii=False))
+            return
+        if args.command == "serve" and args.demo:
+            from .demo import DEMO_PATH, demo_persona
+
+            settings.db_path = args.db or DEMO_PATH
+            if not demo_persona(settings.db_path):
+                raise ValueError("가상 DB가 없습니다. 먼저 demo-data 명령으로 생성해 주세요.")
+            settings.secret_dir = settings.db_path.parent / "demo-secrets"
+            settings.google_token, settings.account = None, ""
         if args.command.startswith("device-"):
             from .device import device_doctor, run_worker
 
@@ -53,7 +73,7 @@ def main():
         initialize(settings.db_path)
         db = connect(settings.db_path)
         if args.command == "init":
-            result = {"status": "ready", "schema_version": 2}
+            result = {"status": "ready", "schema_version": SCHEMA_VERSION}
         elif args.command == "import":
             if bool(args.start) != bool(args.end):
                 raise ValueError("시작일과 종료일을 함께 지정해 주세요.")

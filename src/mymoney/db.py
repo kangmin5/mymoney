@@ -2,8 +2,13 @@
 
 import os
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
+
+from .classification import SCHEMA as CLASSIFICATION_SCHEMA
+
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS imports (
@@ -60,21 +65,35 @@ def initialize(path):
     db = connect(path)
     try:
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 2:
+        if version > SCHEMA_VERSION:
             raise ValueError("지원하지 않는 DB 버전입니다.")
-        if version == 2:
+        if version == SCHEMA_VERSION:
             return
-        if existed and version == 1:
+        if existed and 0 < version < SCHEMA_VERSION:
             stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
             backup = path.with_name(path.name + ".backup-" + stamp)
             fd = os.open(backup, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             os.close(fd)
-            with sqlite3.connect(backup) as dest:
+            with closing(sqlite3.connect(backup)) as dest:
                 db.backup(dest)
         db.execute("BEGIN IMMEDIATE")
-        for sql in SCHEMA.split(";"):
+        for sql in (SCHEMA + CLASSIFICATION_SCHEMA).split(";"):
             if sql.strip():
                 db.execute(sql)
+        for table, names in {
+            "classification_rules": (
+                "subcategory",
+                "transaction_type",
+                "match_category",
+                "match_subcategory",
+                "additional_description",
+            ),
+            "classification_overrides": ("subcategory", "transaction_type", "additional_description"),
+        }.items():
+            columns = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+            for name in names:
+                if name not in columns:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {name} TEXT")
         columns = {r[1] for r in db.execute("PRAGMA table_info(imports)")}
         for name, definition in {
             "exported_at": "TEXT",
@@ -100,7 +119,7 @@ def initialize(path):
             db.execute(f"""CREATE VIEW current_{name} AS SELECT * FROM {table}
                 WHERE import_id=(SELECT id FROM imports WHERE status='accepted'
                 ORDER BY exported_at DESC,id DESC LIMIT 1)""")
-        db.execute("PRAGMA user_version=2")
+        db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         db.commit()
         os.chmod(path, 0o600)
     except Exception:

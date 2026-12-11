@@ -6,6 +6,7 @@ __pycache__/
 .superpowers/
 # Private data, including original Excel exports in data/imports/banksalad/
 /data/
+/secrets/
 runtime/
 backups/
 # Excel files copied elsewhere in the project, including temporary lock files

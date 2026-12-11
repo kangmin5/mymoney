@@ -1,0 +1,67 @@
+name: mymoney-demo
+services:
+  app:
+    build: .
+    image: mymoney-public:local
+    restart: unless-stopped
+    environment:
+      AIAGENT_PUBLIC_DEMO: "1"
+      AIAGENT_PUBLIC_HOST: www.utosoftware.com
+      AIAGENT_DB: /appdata/seed.sqlite3
+      AIAGENT_SECRETS: /appdata/demo-secrets
+      AIAGENT_SESSION_DIR: /visitors
+      AIAGENT_PORT: "8765"
+    volumes:
+      - demo-data:/appdata
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+      - /visitors:size=128m,uid=10001,gid=10001,mode=0700
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    networks:
+      demo:
+        ipv4_address: 172.30.231.2
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/health',timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+  tunnel:
+    image: cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    profiles: [public]
+    restart: unless-stopped
+    command: [tunnel, --no-autoupdate, run, --token-file, /run/secrets/tunnel_token]
+    secrets: [tunnel_token]
+    depends_on:
+      app:
+        condition: service_healthy
+    user: "${DEPLOY_UID:-1000}:${DEPLOY_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 64
+    networks:
+      demo:
+        ipv4_address: 172.30.231.3
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+volumes:
+  demo-data:
+networks:
+  demo:
+    ipam:
+      config:
+        - subnet: 172.30.231.0/24
+secrets:
+  tunnel_token:
+    file: ./secrets/tunnel-token

@@ -11,6 +11,11 @@ class Settings:
     google_token: Path | None = None
     account: str = ""
     port: int = 8765
+    public_demo: bool = False
+    public_host: str = "www.utosoftware.com"
+    session_dir: Path | None = None
+    session_ttl: int = 7200
+    session_capacity: int = 50
 
     @classmethod
     def from_env(cls):
@@ -20,6 +25,11 @@ class Settings:
             Path(os.environ["AIAGENT_GOOGLE_TOKEN"]) if os.environ.get("AIAGENT_GOOGLE_TOKEN") else None,
             os.environ.get("AIAGENT_ACCOUNT", ""),
             int(os.environ.get("AIAGENT_PORT", "8765")),
+            public_demo=os.environ.get("AIAGENT_PUBLIC_DEMO") == "1",
+            public_host=os.environ.get("AIAGENT_PUBLIC_HOST", "www.utosoftware.com"),
+            session_dir=Path(os.environ["AIAGENT_SESSION_DIR"])
+            if os.environ.get("AIAGENT_SESSION_DIR")
+            else None,
         )
 
     def secret(self, name):
