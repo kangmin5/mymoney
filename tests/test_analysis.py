@@ -1,7 +1,7 @@
 from conftest import row
 
-from aiagent26.analysis import summarize
-from aiagent26.importer import import_workbook
+from mymoney.analysis import summarize
+from mymoney.importer import import_workbook
 
 
 def test_refunds_transfers_and_month_boundary(db, book):

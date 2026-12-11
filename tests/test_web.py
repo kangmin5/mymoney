@@ -1,7 +1,10 @@
+from conftest import row
 from fastapi.testclient import TestClient
 
-from aiagent26.config import Settings
-from aiagent26.web import create_app
+from mymoney.config import Settings
+from mymoney.db import connect
+from mymoney.importer import import_workbook
+from mymoney.web import create_app
 
 
 def client(tmp_path):
@@ -48,3 +51,35 @@ def test_device_secret_only_reaches_authenticated_worker(tmp_path):
 def test_untrusted_host_rejected(tmp_path):
     c, _ = client(tmp_path)
     assert c.get("/", headers={"Host": "evil.example"}).status_code == 400
+
+
+def test_ledger_and_summary_agree_on_inclusive_period(tmp_path, book):
+    c, settings = client(tmp_path)
+    workbook = book(
+        "2026-01-01~2026-02-28.xlsx",
+        [
+            row("2026-01-31", -500),
+            row("2026-02-01", -100),
+            row("2026-02-28", -200),
+            row("2026-02-28", -300),
+        ],
+    )
+    db = connect(settings.db_path)
+    try:
+        import_workbook(db, workbook)
+    finally:
+        db.close()
+
+    params = {"start": "2026-02-01", "end": "2026-02-28", "limit": 2}
+    result = c.get("/api/transactions", params=params)
+    assert result.status_code == 200
+    first = result.json()
+    assert first["total"] == 3
+    assert [item["amount"] for item in first["items"]] == [-300, -200]
+    assert len(first["items"][0]) == 10
+    second = c.get("/api/transactions", params={**params, "page": 2}).json()
+    assert [item["transaction_date"] for item in second["items"]] == ["2026-02-01"]
+    summary = c.get("/api/summary", params=params).json()
+    assert summary["transaction_count"] == first["total"]
+    assert summary["totals"]["net_expense"] == 600
+    assert c.get("/api/transactions", params={"start": "2026-03-01", "end": "2026-02-28"}).status_code == 400

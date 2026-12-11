@@ -95,7 +95,7 @@ def row(day, amount=-10, kind="지출", description="합성 거래"):
 
 @pytest.fixture
 def db(tmp_path):
-    from aiagent26.db import connect, initialize
+    from mymoney.db import connect, initialize
 
     p = tmp_path / "test.sqlite3"
     initialize(p)

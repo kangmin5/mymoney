@@ -1,7 +1,7 @@
 import pytest
 from conftest import HEADERS, row
 
-from aiagent26.importer import import_workbook
+from mymoney.importer import import_workbook
 
 
 def test_overlap_replaces_days_preserves_history_and_legitimate_twins(db, book):

@@ -1,8 +1,7 @@
 """Deterministic financial aggregates; never infer missing income or balances."""
 
 from collections import defaultdict
-
-from .importer import day
+from datetime import date
 
 
 def empty_totals():
@@ -16,10 +15,25 @@ def empty_totals():
     }
 
 
-def summarize(db, start=None, end=None, include_details=False):
-    start, end = day(start) if start else "0001-01-01", day(end) if end else "9999-12-31"
+def date_bounds(start, end):
+    def normalize(value):
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() != value:
+            raise ValueError("날짜는 YYYY-MM-DD 형식이어야 합니다.")
+        return value
+
+    try:
+        start = normalize(start) if start is not None else "0001-01-01"
+        end = normalize(end) if end is not None else "9999-12-31"
+    except ValueError:
+        raise ValueError("날짜는 YYYY-MM-DD 형식이어야 합니다.") from None
     if start > end:
         raise ValueError("조회 시작일이 종료일보다 늦습니다.")
+    return start, end
+
+
+def summarize(db, start=None, end=None, include_details=False):
+    start, end = date_bounds(start, end)
     rows = db.execute(
         "SELECT * FROM transactions WHERE transaction_date BETWEEN ? AND ? ORDER BY transaction_date",
         (start, end),

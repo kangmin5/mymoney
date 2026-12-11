@@ -1,4 +1,4 @@
-from aiagent26.jobs import claim_job, create_job, finish_job
+from mymoney.jobs import claim_job, create_job, finish_job
 
 
 def test_only_one_active_job_and_one_claim(db):

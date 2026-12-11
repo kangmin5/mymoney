@@ -9,7 +9,7 @@ from .importer import import_workbook
 
 
 def main():
-    parser = argparse.ArgumentParser(description="aiagent26 자금 분석 도구")
+    parser = argparse.ArgumentParser(description="MyMoney 자금 분석 도구")
     parser.add_argument("--db", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init")

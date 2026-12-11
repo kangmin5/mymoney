@@ -1,5 +1,5 @@
 [project]
-name = "aiagent26"
+name = "mymoney"
 version = "0.1.0"
 description = "Hermes 기반 개인 자금 분석 및 Banksalad 내보내기 자동화"
 requires-python = ">=3.12,<3.14"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.scripts]
-aiagent26 = "aiagent26.cli:main"
+mymoney = "mymoney.cli:main"
 
 [build-system]
 requires = ["hatchling"]

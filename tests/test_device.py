@@ -1,4 +1,4 @@
-from aiagent26.device import run_export
+from mymoney.device import run_export
 
 
 class Device:

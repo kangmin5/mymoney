@@ -9,13 +9,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .analysis import summarize
+from .analysis import date_bounds, summarize
 from .db import connect, event, initialize, now
 from .jobs import claim_job, create_job, finish_job
 from .mail import GmailReader, collect_latest
@@ -24,7 +24,7 @@ from .mail import GmailReader, collect_latest
 def create_app(settings):
     initialize(settings.db_path)
     worker_token, browser_token = settings.worker_token(), secrets.token_urlsafe(32)
-    app = FastAPI(title="aiagent26", docs_url=None, redoc_url=None)
+    app = FastAPI(title="MyMoney", docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]"])
     base = Path(__file__).parent
     app.mount("/static", StaticFiles(directory=base / "static"), name="static")
@@ -150,6 +150,34 @@ def create_app(settings):
                 return summarize(db, start, end, include_details=True)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
+
+    @app.get("/api/transactions")
+    def transactions(
+        start: str | None = None,
+        end: str | None = None,
+        page: int = Query(1, ge=1, le=1_000_000),
+        limit: int = Query(50, ge=1, le=100),
+    ):
+        try:
+            bounds = date_bounds(start, end)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        with database() as db:
+            db.execute("BEGIN")
+            total = db.execute(
+                "SELECT COUNT(*) FROM transactions WHERE transaction_date BETWEEN ? AND ?", bounds
+            ).fetchone()[0]
+            pages = max(1, (total + limit - 1) // limit)
+            page = min(page, pages)
+            items = db.execute(
+                """SELECT transaction_date, transaction_time, transaction_type, category, subcategory,
+                          description, amount, currency, payment_method, memo
+                   FROM transactions WHERE transaction_date BETWEEN ? AND ?
+                   ORDER BY transaction_date DESC, transaction_time DESC, import_id DESC, source_row DESC
+                   LIMIT ? OFFSET ?""",
+                (*bounds, limit, (page - 1) * limit),
+            ).fetchall()
+            return {"items": [dict(item) for item in items], "total": total, "page": page, "pages": pages}
 
     @app.get("/api/status")
     def status():

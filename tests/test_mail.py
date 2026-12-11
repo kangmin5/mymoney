@@ -6,7 +6,7 @@ import httpx
 import pytest
 import pyzipper
 
-from aiagent26.mail import GmailReader, unpack_export, validate_message
+from mymoney.mail import GmailReader, unpack_export, validate_message
 
 
 def message():
